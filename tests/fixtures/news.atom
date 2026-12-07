@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>News</title>
+<entry><id>tag:news,1</id><title>Critical zero-day in OpenShift router actively exploited</title><link rel="alternate" href="https://news.example/1"/><published>2026-12-07T11:00:00Z</published><summary>&lt;p&gt;Attackers exploit HAProxy-based router.&lt;/p&gt;</summary></entry>
+<entry><id>tag:news,2</id><title>Weekly recap: Kubernetes tips</title><link href="https://news.example/2"/><updated>2026-12-07T10:00:00Z</updated><summary>Nothing urgent</summary></entry>
+<entry><id>tag:news,3</id><title>Old OpenShift story</title><link href="https://news.example/3"/><updated>2026-11-01T10:00:00Z</updated></entry>
+</feed>

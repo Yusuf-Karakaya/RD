@@ -1,0 +1,64 @@
+<rss version='2.0' xmlns:atom='http://www.w3.org/2005/Atom' xmlns:content='https://purl.org/rss/1.0/modules/content/'>
+<channel>
+<title>
+Jenkins Security Advisories
+</title>
+<link>
+https://www.jenkins.io/security/advisories/
+</link>
+<atom:link href='https://www.jenkins.io/security/advisories/rss.xml' rel='self' type='application/rss+xml'></atom:link>
+<description>
+Security advisories published by the Jenkins project
+</description>
+<lastBuildDate>
+Mon, 7 Dec 2026 20:45:42 +0000
+</lastBuildDate>
+<item>
+<title>
+Jenkins Security Advisory 2026-11-25
+</title>
+<pubDate>
+Wed, 25 Nov 2026 12:00:00 +0000
+</pubDate>
+<link>
+https://www.jenkins.io/security/advisory/2026-11-25/
+</link>
+<guid isPermaLink='false'>
+jenkins-advisory-2026-11-25
+</guid>
+<description>
+&lt;ul&gt;
+&lt;li&gt;Affects plugin: &lt;a href='https://plugins.jenkins.io/configuration-as-code'&gt;Configuration as Code&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;Affects plugin: &lt;a href='https://plugins.jenkins.io/gradle'&gt;Gradle&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;Affects plugin: &lt;a href='https://plugins.jenkins.io/nested-view'&gt;Nested View&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;Affects plugin: &lt;a href='https://plugins.jenkins.io/performance'&gt;Performance&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;Affects plugin: &lt;a href='https://plugins.jenkins.io/pipeline-dora-metrics'&gt;Pipeline DORA Metrics&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;Affects plugin: &lt;a href='https://plugins.jenkins.io/workflow-cps'&gt;Pipeline: Groovy&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;Affects plugin: &lt;a href='https://plugins.jenkins.io/rich-text-publisher-plugin'&gt;Rich Text Publisher&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;Affects plugin: &lt;a href='https://plugins.jenkins.io/script-security'&gt;Script Security&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;Affects plugin: &lt;a href='https://plugins.jenkins.io/inflectra-spira-integration'&gt;Spira Importer&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;Affects plugin: &lt;a href='https://plugins.jenkins.io/subversion'&gt;Subversion&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;Affects plugin: &lt;a href='https://plugins.jenkins.io/warnings-ng'&gt;Warnings&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;
+</description>
+</item><item>
+<title>
+Jenkins Security Advisory 2026-10-28
+</title>
+<pubDate>
+Wed, 28 Oct 2026 12:00:00 +0000
+</pubDate>
+<link>
+https://www.jenkins.io/security/advisory/2026-10-28/
+</link>
+<guid isPermaLink='false'>
+jenkins-advisory-2026-10-28
+</guid>
+<description>
+&lt;ul&gt;
+&lt;li&gt;Affects Jenkins Core&lt;/li&gt;
+&lt;/ul&gt;
+</description>
+</item>
+</channel>
+</rss>

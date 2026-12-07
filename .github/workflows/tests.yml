@@ -1,0 +1,16 @@
+name: Testler
+
+on:
+  push:
+    paths: ["vulnradar/**", "tests/**", "config.toml"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unittest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m unittest discover -s tests -v

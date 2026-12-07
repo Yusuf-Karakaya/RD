@@ -1,0 +1,31 @@
+[Unit]
+Description=Zafiyet Radarı - güvenlik bulgusu taraması ve bildirimi
+Documentation=file:///opt/vuln-radar/README.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+StateDirectory=vuln-radar
+WorkingDirectory=/opt/vuln-radar
+EnvironmentFile=/etc/vuln-radar/env
+Environment=VULNRADAR_STATE=/var/lib/vuln-radar/state.json
+ExecStart=/usr/bin/python3.12 -m vulnradar run --config /etc/vuln-radar/config.toml
+TimeoutStartSec=15min
+
+# Sertleştirme
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=

@@ -1,0 +1,14 @@
+{
+ "version": "https://jsonfeed.org/version/1.1",
+ "title": "Kubernetes CVE Feed",
+ "items": [
+  {
+   "id": "CVE-2026-900020",
+   "url": "https://github.com/kubernetes/kubernetes/issues/999",
+   "external_url": "https://www.cve.org/CVERecord?id=CVE-2026-900020",
+   "summary": "kube-apiserver privilege escalation",
+   "content_text": "A security issue was discovered in kube-apiserver ...",
+   "date_published": "2026-12-07T08:00:00Z"
+  }
+ ]
+}

@@ -1,0 +1,179 @@
+# Zafiyet Radarı yapılandırması
+# Gizli bilgiler (bot token, webhook, SMTP şifresi) BU DOSYAYA YAZILMAZ; ortam değişkeni
+# ya da GitHub Secrets olarak verilir. Ayrıntı: README.md
+
+[general]
+state_file = "state/state.json"
+initial_lookback_hours = 24     # ilk çalıştırmada geriye dönük taranacak süre
+max_instant_per_run = 8         # tek çalıştırmada ayrı mesaj sayısı; fazlası tek listede toplanır
+source_failure_alert_after = 6  # bir kaynak art arda bu kadar çalıştırma hata verirse uyar
+digest_time = "09:00"           # günlük özet saati (TSİ); her `run` bu saat geçtiyse özeti bir kez yollar
+
+[priority]
+cvss_p1 = 9.0
+cvss_p2 = 7.0
+epss_p1 = 0.50          # 30 gün içinde istismar olasılığı ≥ %50 → KRİTİK
+epss_p2 = 0.10
+kev_notify_all = true   # CISA KEV'e eklenen her açığı (listenizde olmasa da) bildir
+notify_patches = true   # bildirilen bir CVE için Red Hat yaması çıkınca haber ver
+digest_unmatched_tr = true  # listenize uymayan Türkçe SGB/USOM bildirimleri günlük özete
+
+[sources.redhat]
+enabled = true
+min_severity = "important"   # low | moderate | important | critical
+fallback_match = "Red Hat"   # ürün ayrıntısı alınamazsa yine de "Red Hat" olarak eşleştir
+# Red Hat "Important" CVE'lerin çoğu yaması olmayan kernel kayıtları (günde ~40).
+# "P3": özete düşer; RHSA yaması çıkınca veya KEV/EPSS sinyali gelince anında bildirilir.
+# "P2" yaparsanız hepsi anında gelir.
+important_priority = "P3"
+
+[sources.redhat_errata]          # RHSA: yayımlanan yamalar (uygulanabilir aksiyon)
+enabled = true
+min_severity = "important"
+important_priority = ""          # "P3" yaparsanız Important yamalar yalnızca özete düşer
+
+[sources.kev]
+enabled = true
+
+[sources.nvd]
+enabled = true           # NVD_API_KEY tanımlarsanız daha hızlı çalışır (ücretsiz)
+
+[sources.ghsa]
+enabled = true
+min_severity = "medium"
+
+[sources.sgb]            # T.C. Siber Güvenlik Başkanlığı (eski USOM) — Türkçe bildirimler
+enabled = true
+
+[sources.feeds]
+enabled = true
+
+[filters]
+# Başlık/ürün/paket adında bu ifadelerden biri geçen bulgu tamamen yok sayılır.
+# Varsayılan: sunucu ortamında bulunmayan masaüstü paketleri.
+exclude = [
+  '\bfirefox\b', '\bthunderbird\b', 'libreoffice', 'xorg-x11', 'xwayland', 'tigervnc',
+  'freerdp', 'gstreamer', 'webkitgtk|webkit2gtk', '\bgimp\b', '\bevince\b',
+  # 'wordpress (plugin|eklenti)',
+]
+
+# ---------------------------------------------------------------------------------
+# İZLEME LİSTESİ — yalnızca bunlara uyan bulgular bildirilir. Envanterinize göre düzenleyin.
+# patterns: büyük/küçük harf duyarsız düzenli ifade; '\b' kelime sınırıdır.
+# min_priority: eşleşen her bulgu en az bu seviyede bildirilsin (P1/P2/P3).
+# ---------------------------------------------------------------------------------
+
+[[watch]]
+name = "RHEL"
+patterns = ['red hat enterprise linux', '\brhel\b']
+
+[[watch]]
+name = "OpenShift"
+patterns = ['openshift', '\bokd\b', 'rhaos']
+
+[[watch]]
+name = "Kubernetes"
+patterns = ['kubernetes', '\bk8s\b', 'kube-apiserver', '\bkubelet\b', '\betcd\b']
+
+[[watch]]
+name = "Konteyner"
+patterns = ['\bcri-o\b', '\bpodman\b', '\bbuildah\b', '\bskopeo\b', '\brunc\b', '\bcontainerd\b', '\bdocker\b']
+
+[[watch]]
+name = "Ansible"
+patterns = ['\bansible\b']
+
+[[watch]]
+name = "Red Hat Middleware"
+patterns = ['\bkeycloak\b', '\bjboss\b', '\bwildfly\b', '\bundertow\b', '\bquarkus\b', '\bquay\b']
+
+[[watch]]
+name = "Jenkins"
+patterns = ['\bjenkins\b']
+
+[[watch]]
+name = "GitLab"
+patterns = ['\bgitlab\b']
+
+[[watch]]
+name = "GitHub"
+patterns = ['github enterprise', 'github actions', '(^|\s)actions/[\w.-]+/']
+
+[[watch]]
+name = "Argo CD / Tekton / Helm"
+patterns = ['argo ?cd', 'argoproj', '\btekton\b', '\bhelm\b']
+
+[[watch]]
+name = "Artefakt & Kalite"
+patterns = ['\bharbor\b', 'sonatype nexus', 'nexus repository', '\bartifactory\b', '\bsonarqube\b']
+
+[[watch]]
+name = "HashiCorp"
+patterns = ['hashicorp', '\bterraform\b', '\bopenbao\b']
+
+[[watch]]
+name = "Web sunucu / Proxy"
+patterns = ['\bnginx\b', 'apache http server', '\bhttpd\b', '\btomcat\b', '\bhaproxy\b', '\benvoy\b', '\btraefik\b']
+
+[[watch]]
+name = "Temel Linux bileşenleri"
+patterns = ['\bopenssl\b', '\bopenssh\b', '\bglibc\b', '\bsudo\b', '\bpolkit\b', '\bsystemd\b']
+
+[[watch]]
+name = "Veri & İzleme"
+patterns = ['\bpostgres(ql)?\b', '\bredis\b', '\brabbitmq\b', '\bkafka\b', '\belasticsearch\b', '\bkibana\b', '\bgrafana\b', '\bprometheus\b']
+
+[[watch]]
+name = "Java ekosistemi"
+patterns = ['spring (framework|boot|security|cloud)', '\blog4j\b', 'jackson-databind', '\bnetty\b']
+
+# Örnek: tüm Red Hat portföyünü izlemek için
+# [[watch]]
+# name = "Red Hat (tümü)"
+# patterns = ['red hat']
+
+# ---------------------------------------------------------------------------------
+# RSS / Atom / JSON Feed kaynakları
+# type = "vendor": üretici güvenlik duyurusu (eşleşirse en az P2)
+# type = "news"  : haber (eşleşir ve başlıkta 0-day/istismar/kritik geçerse P2, yoksa özet)
+# match = "all"  : izleme listesine bakmadan her kaydı al (yalnızca kullandığınız ürünler için)
+# ---------------------------------------------------------------------------------
+
+[[feeds]]
+name = "Jenkins Security"
+url = "https://www.jenkins.io/security/advisories/rss.xml"
+type = "vendor"
+product = "Jenkins"
+
+[[feeds]]
+name = "GitLab Security Releases"
+url = "https://about.gitlab.com/security-releases.xml"
+type = "vendor"
+product = "GitLab"
+
+[[feeds]]
+name = "Kubernetes CVE Feed"
+url = "https://kubernetes.io/docs/reference/issues-security/official-cve-feed/index.json"
+type = "vendor"
+product = "Kubernetes"
+
+[[feeds]]
+name = "Grafana Security"
+url = "https://grafana.com/tags/security/index.xml"
+type = "vendor"
+product = "Grafana"
+
+[[feeds]]
+name = "oss-security"
+url = "https://seclists.org/rss/oss-sec.rss"
+type = "news"
+
+[[feeds]]
+name = "The Hacker News"
+url = "https://feeds.feedburner.com/TheHackersNews"
+type = "news"
+
+[[feeds]]
+name = "BleepingComputer"
+url = "https://www.bleepingcomputer.com/feed/"
+type = "news"

@@ -1,0 +1,65 @@
+name: Zafiyet Radarı
+
+on:
+  schedule:
+    # Her 15 dakikada bir (dakika 7, 22, 37, 52 — saat başı yoğunluğundan kaçınmak için).
+    # Günlük özet ayrıca zamanlanmaz: config.toml'daki digest_time (09:00 TSİ) geçince
+    # ilk çalıştırma özeti kendisi yollar.
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "Komut"
+        type: choice
+        options: [run, digest, test-notify]
+        default: run
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vuln-radar          # durum dosyası tek yazıcıya ihtiyaç duyar
+  cancel-in-progress: false
+
+jobs:
+  radar:
+    runs-on: ubuntu-latest   # Python 3.12 hazır; ek paket gerekmez
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Durumu geri yükle
+        uses: actions/cache/restore@v5
+        with:
+          path: state
+          key: vuln-radar-state-${{ github.run_id }}
+          restore-keys: vuln-radar-state-
+
+      - name: Çalıştır
+        env:
+          CMD: ${{ inputs.command || 'run' }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_URL: ${{ secrets.NTFY_URL }}
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          TEAMS_WEBHOOK_URL: ${{ secrets.TEAMS_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}   # GitHub Advisory API hız sınırı için
+        run: python3 -m vulnradar "$CMD"
+
+      - name: Durumu kaydet
+        if: always() && hashFiles('state/state.json') != ''
+        uses: actions/cache/save@v5
+        with:
+          path: state
+          key: vuln-radar-state-${{ github.run_id }}-${{ github.run_attempt }}
+

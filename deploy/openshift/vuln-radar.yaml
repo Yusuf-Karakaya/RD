@@ -1,0 +1,81 @@
+# Zafiyet Radarı — OpenShift / Kubernetes kurulumu
+#
+#   oc new-project vuln-radar
+#   oc new-build --strategy=docker --binary --name=vuln-radar
+#   oc patch bc/vuln-radar -p '{"spec":{"strategy":{"dockerStrategy":{"dockerfilePath":"Containerfile"}}}}'
+#   oc start-build vuln-radar --from-dir=. --follow
+#   oc create configmap vuln-radar-config --from-file=config.toml
+#   oc apply -f deploy/openshift/vuln-radar.yaml      # önce aşağıdaki Secret'ı doldurun
+#
+# Tek CronJob yeterlidir: günlük özet, config.toml'daki digest_time geçince aynı iş tarafından yollanır.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: vuln-radar-secrets
+type: Opaque
+stringData:
+  TELEGRAM_BOT_TOKEN: ""
+  TELEGRAM_CHAT_ID: ""
+  NTFY_TOPIC: ""
+  SLACK_WEBHOOK_URL: ""
+  TEAMS_WEBHOOK_URL: ""
+  NVD_API_KEY: ""
+  # HTTPS_PROXY: "http://proxy.kurum.local:8080"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vuln-radar-state
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 100Mi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: vuln-radar
+spec:
+  schedule: "*/5 * * * *"
+  timeZone: Europe/Istanbul
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 240
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: radar
+              # Kendi kayıt defterinizdeki imaj; `oc new-build` kullandıysanız ImageStream adresi:
+              image: image-registry.openshift-image-registry.svc:5000/vuln-radar/vuln-radar:latest
+              args: ["run", "--config", "/config/config.toml"]
+              envFrom:
+                - secretRef:
+                    name: vuln-radar-secrets
+              env:
+                - name: VULNRADAR_STATE
+                  value: /data/state.json
+              resources:
+                requests: {cpu: 50m, memory: 96Mi}
+                limits: {memory: 256Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                runAsNonRoot: true
+                capabilities: {drop: ["ALL"]}
+                seccompProfile: {type: RuntimeDefault}
+              volumeMounts:
+                - {name: state, mountPath: /data}
+                - {name: config, mountPath: /config, readOnly: true}
+          volumes:
+            - name: state
+              persistentVolumeClaim:
+                claimName: vuln-radar-state
+            - name: config
+              configMap:
+                name: vuln-radar-config
