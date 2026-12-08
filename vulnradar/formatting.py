@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
@@ -185,7 +186,7 @@ def to_markdown(m: Message, limit: int = 3800, slack: bool = False) -> str:
     return _cut_lines(out, limit)
 
 
-def to_text(m: Message) -> str:
+def to_text(m: Message, limit: int | None = None) -> str:
     out = [m.headline]
     if m.subtitle:
         out.append(m.subtitle)
@@ -199,7 +200,44 @@ def to_text(m: Message) -> str:
         out += [f"- {t}" + (f"\n  {u}" if u else "") for t, u in m.bullets]
     if m.links:
         out += ["", *[f"{n}: {u}" for n, u in m.links if u]]
-    return "\n".join(out)
+    return _cut_lines(out, limit) if limit else "\n".join(out)
+
+
+def to_whatsapp(m: Message, limit: int = 3000) -> str:
+    """WhatsApp/BiP sohbet biçimi: *kalın*, _italik_; bağlantılar düz adres (uygulama tıklanabilir yapar)."""
+    out = [f"*{m.headline}*"]
+    if m.subtitle:
+        out.append(m.subtitle)
+    if m.fields:
+        out.append("")
+        out += [f"*{k}:* {v}" for k, v in m.fields]
+    if m.text:
+        out += ["", f"_{m.text}_"]
+    if m.bullets:
+        out.append("")
+        out += [f"• {t}" + (f"\n  {u}" if u else "") for t, u in m.bullets]
+    links = [(n, u) for n, u in m.links if u]
+    if m.url and m.url not in {u for _, u in links}:
+        links.insert(0, ("Ayrıntı", m.url))
+    if links:
+        out += ["", *[f"{n}: {u}" for n, u in links]]
+    return _cut_lines(out, limit)
+
+
+def to_one_line(m: Message, limit: int = 900) -> str:
+    """WhatsApp şablon parametresi: satır sonu, sekme ve 4'ten fazla ardışık boşluk kabul edilmez."""
+    parts = [m.headline]
+    if m.subtitle:
+        parts.append(m.subtitle)
+    parts += [f"{k}: {v}" for k, v in m.fields[:4]]
+    if m.bullets:
+        parts.append("; ".join(t for t, _ in m.bullets[:5]) + (" …" if len(m.bullets) > 5 else ""))
+    url = m.url or next((u for _, u in m.links if u), "")
+    tail = f" — {url}" if url else ""
+    text = re.sub(r"\s+", " ", " — ".join(p for p in parts if p)).strip()
+    if len(text) + len(tail) > limit:
+        text = text[: max(0, limit - len(tail) - 1)].rstrip() + "…"
+    return text + tail
 
 
 def _cut_lines(lines: list[str], limit: int) -> str:

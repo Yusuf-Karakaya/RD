@@ -5,12 +5,14 @@
 
 from __future__ import annotations
 
+import base64
 import copy
 import json
 import os
 import sys
 import threading
 import unittest
+import urllib.parse
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -374,10 +376,26 @@ class _Capture(BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
         _Capture.received.append((self.path, dict(self.headers), json.loads(body)))
+        if self.path.startswith("/bip"):
+            reply = {"txnid": "x", "resultcode": 1008 if "fail" in self.path else 0, "description": "x"}
+        else:
+            reply = {"ok": True}
+        self._reply(json.dumps(reply).encode(), "application/json")
+
+    def do_GET(self):
+        path, _, query = self.path.partition("?")
+        q = {k: v[0] for k, v in urllib.parse.parse_qs(query).items()}
+        _Capture.received.append((path, dict(self.headers), q))
+        bad = q.get("apikey") == "badkey"
+        self._reply(b"<p><b>ERROR</b>: APIKey is invalid</p>" if bad
+                    else b"<p>Message queued. You will receive it in a few seconds.</p>", "text/html")
+
+    def _reply(self, body: bytes, ctype: str):
         self.send_response(200)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(b'{"ok":true}')
+        self.wfile.write(body)
 
     def log_message(self, *a):
         pass
@@ -421,6 +439,69 @@ class NotifierHttpTests(unittest.TestCase):
         self.assertIn("text", next(b for p, _, b in _Capture.received if p == "/slack"))
         teams = next(b for p, _, b in _Capture.received if p == "/teams")
         self.assertEqual(teams["attachments"][0]["contentType"], "application/vnd.microsoft.card.adaptive")
+
+    def test_whatsapp_and_bip(self):
+        _Capture.received.clear()
+        env = {
+            "WHATSAPP_CALLMEBOT_PHONE": "+90 555 111 22 33", "WHATSAPP_CALLMEBOT_APIKEY": "1234567",
+            "WHATSAPP_CALLMEBOT_URL": self.base + "/callmebot",
+            "WHATSAPP_TOKEN": "EAAG-secret-token", "WHATSAPP_PHONE_NUMBER_ID": "10987",
+            "WHATSAPP_TO": "905551112233", "WHATSAPP_TEMPLATE": "zafiyet_bildirimi",
+            "WHATSAPP_API_BASE": self.base,
+            "BIP_USERNAME": "svc", "BIP_PASSWORD": "pw-123456", "BIP_TO": "0090 555 111 22 33",
+            "BIP_API_URL": self.base + "/bip",
+            "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost",
+        }
+        m = Message(level="P1", title="CVE-2026-1", subtitle="Kritik açık\nikinci satır", url="https://x/1",
+                    fields=[("Etkilenen", "RHEL 9 (el9_4)")], links=[("NVD", "https://nvd/1")])
+        with mock.patch.dict(os.environ, env, clear=False):
+            ns = build_notifiers(Http(retries=1))
+            self.assertEqual([n.name for n in ns], ["whatsapp", "whatsapp", "bip"])
+            self.assertTrue(dispatch(ns, m))
+
+        cmb = next(q for p, _, q in _Capture.received if p == "/callmebot")
+        self.assertEqual((cmb["phone"], cmb["apikey"]), ("+905551112233", "1234567"))
+        self.assertIn("*", cmb["text"])
+        self.assertIn("https://x/1", cmb["text"])
+
+        h, wa = next((h, b) for p, h, b in _Capture.received if p == "/v26.0/10987/messages")
+        self.assertEqual(h["Authorization"], "Bearer EAAG-secret-token")
+        self.assertEqual((wa["to"], wa["type"], wa["template"]["name"]), ("905551112233", "template", "zafiyet_bildirimi"))
+        param = wa["template"]["components"][0]["parameters"][0]["text"]
+        self.assertNotIn("\n", param)
+        self.assertIn("ikinci satır", param)
+        self.assertTrue(param.endswith("https://x/1"))
+
+        h, bip = next((h, b) for p, h, b in _Capture.received if p == "/bip")
+        self.assertEqual(h["Authorization"], "Basic " + base64.b64encode(b"svc:pw-123456").decode())
+        self.assertEqual(bip["receiver"], {"type": 2, "address": "905551112233"})
+        self.assertLessEqual(len(bip["txnid"]), 40)
+        self.assertIn("el9_4", bip["composition"]["list"][0]["message"])
+
+    def test_whatsapp_text_without_template_and_errors(self):
+        env = {"WHATSAPP_TOKEN": "tok-abcdef", "WHATSAPP_PHONE_NUMBER_ID": "1", "WHATSAPP_TO": "905551112233",
+               "WHATSAPP_API_BASE": self.base,
+               "WHATSAPP_CALLMEBOT_PHONE": "905551112233", "WHATSAPP_CALLMEBOT_APIKEY": "badkey",
+               "WHATSAPP_CALLMEBOT_URL": self.base + "/callmebot",
+               "BIP_USERNAME": "svc", "BIP_PASSWORD": "pw-123456", "BIP_TO": "905551112233",
+               "BIP_API_URL": self.base + "/bip-fail",
+               "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
+        with mock.patch.dict(os.environ, env, clear=False):
+            ns = build_notifiers(Http(retries=1))
+            _Capture.received.clear()
+            with self.assertLogs("vulnradar.notifiers", level="ERROR") as logs:
+                logging.disable(logging.NOTSET)
+                try:
+                    ok = dispatch(ns, Message(level="P2", title="T", url="https://x"))
+                finally:
+                    logging.disable(logging.CRITICAL)
+        self.assertTrue(ok, "Cloud API başarılı; CallMeBot ve BiP hatası tüm gönderimi düşürmemeli")
+        wa = next(b for p, _, b in _Capture.received if p == "/v26.0/1/messages")
+        self.assertEqual(wa["type"], "text")
+        joined = "\n".join(logs.output)
+        self.assertIn("CallMeBot", joined)
+        self.assertIn("resultcode=1008", joined)
+        self.assertNotIn("badkey", joined, "apikey günlüğe sızmamalı")
 
     def test_min_level_filter(self):
         with mock.patch.dict(os.environ, {"SLACK_WEBHOOK_URL": self.base + "/s2", "SLACK_MIN_LEVEL": "P2",

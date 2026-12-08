@@ -52,6 +52,16 @@ jobs:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           TEAMS_WEBHOOK_URL: ${{ secrets.TEAMS_WEBHOOK_URL }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          WHATSAPP_CALLMEBOT_PHONE: ${{ secrets.WHATSAPP_CALLMEBOT_PHONE }}
+          WHATSAPP_CALLMEBOT_APIKEY: ${{ secrets.WHATSAPP_CALLMEBOT_APIKEY }}
+          WHATSAPP_TOKEN: ${{ secrets.WHATSAPP_TOKEN }}
+          WHATSAPP_PHONE_NUMBER_ID: ${{ secrets.WHATSAPP_PHONE_NUMBER_ID }}
+          WHATSAPP_TO: ${{ secrets.WHATSAPP_TO }}
+          WHATSAPP_TEMPLATE: ${{ secrets.WHATSAPP_TEMPLATE }}
+          WHATSAPP_MIN_LEVEL: ${{ secrets.WHATSAPP_MIN_LEVEL }}
+          BIP_USERNAME: ${{ secrets.BIP_USERNAME }}
+          BIP_PASSWORD: ${{ secrets.BIP_PASSWORD }}
+          BIP_TO: ${{ secrets.BIP_TO }}
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}   # GitHub Advisory API hız sınırı için
         run: python3 -m vulnradar "$CMD"

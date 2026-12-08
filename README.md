@@ -158,9 +158,44 @@ oc create job --from=cronjob/vuln-radar ilk-deneme && oc logs -f job/ilk-deneme
 | Slack / Mattermost | `SLACK_WEBHOOK_URL` |
 | Microsoft Teams | `TEAMS_WEBHOOK_URL` (Teams "Workflows" gelen webhook'u) |
 | Discord | `DISCORD_WEBHOOK_URL` |
+| WhatsApp (CallMeBot) | `WHATSAPP_CALLMEBOT_PHONE`, `WHATSAPP_CALLMEBOT_APIKEY` |
+| WhatsApp (Meta Cloud API) | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TO`, `WHATSAPP_TEMPLATE` |
+| BiP | `BIP_USERNAME`, `BIP_PASSWORD`, `BIP_TO` |
 | Kaynak anahtarları | `NVD_API_KEY` (ücretsiz, daha hızlı), `GITHUB_TOKEN` (Actions'ta otomatik) |
 
-Hiç kanal tanımlı değilse mesajlar ekrana yazılır.
+Hiç kanal tanımlı değilse mesajlar ekrana yazılır. Birden fazla kanal birlikte çalışır
+(ör. P1 WhatsApp'a, her şey e-postaya).
+
+### WhatsApp
+
+**Seçenek A — CallMeBot (kişisel, ücretsiz, 5 dakika).** Yalnızca *kendi* numaranıza mesaj atar.
+1. CallMeBot'un güncel bot numarasını [kurulum sayfasından](https://www.callmebot.com/blog/free-api-whatsapp-messages/)
+   alıp rehbere ekleyin.
+2. O numaraya WhatsApp'tan `I allow callmebot to send me messages` yazın; size bir **apikey** döner.
+3. Secret'lar: `WHATSAPP_CALLMEBOT_PHONE=+905XXXXXXXXX`, `WHATSAPP_CALLMEBOT_APIKEY=<apikey>`.
+   Ekipte her kişi 1–2. adımı kendisi yapar; numaralar ve apikey'ler virgülle, aynı sırada yazılır.
+
+Gayriresmî bir hizmettir: kapasite dolduğunda yeni kayıt almayabilir, garanti vermez. Yedek olarak
+e-posta ya da ntfy kanalını da açık tutun.
+
+**Seçenek B — Meta WhatsApp Cloud API (resmî, ekip/kurum için).**
+1. [Meta for Developers](https://developers.facebook.com/) → uygulama oluştur → WhatsApp ürünü → işletme
+   telefon numarası ekleyin; **Phone number ID** ve kalıcı **System User token** alın.
+2. WhatsApp Manager'da *Utility* kategorisinde, Türkçe (`tr`) bir şablon oluşturup onaya gönderin, ör. adı
+   `zafiyet_bildirimi`, gövdesi: `Zafiyet Radarı bildirimi: {{1}} Ayrıntılar için bağlantıya bakın.`
+3. Secret'lar: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TO=905XXXXXXXXX`,
+   `WHATSAPP_TEMPLATE=zafiyet_bildirimi`.
+
+WhatsApp, kullanıcı son 24 saatte numaraya yazmadıysa yalnızca onaylı şablon kabul eder; bu yüzden
+bildirim tek satırlık özet + bağlantı olarak şablonla gider. Mesaj başı ücretlendirilir:
+`WHATSAPP_MIN_LEVEL=P2` (ya da `P1`) ile günlük özeti WhatsApp dışında tutun.
+
+### BiP
+
+Turkcell BiP'in mesaj gönderme API'si (Discover/TES `sendmsgserv`) yalnızca **Turkcell'den alınan kurumsal
+BiP servis hesabıyla** çalışır; bireysel bot oluşturma yoktur. Kurumunuzun Turkcell müşteri temsilcisinden
+servis hesabı (kullanıcı adı/şifre) istenir, alıcılar BiP'te servisi takip eder. Ardından:
+`BIP_USERNAME`, `BIP_PASSWORD`, `BIP_TO=905XXXXXXXXX`.
 
 ## Komutlar
 

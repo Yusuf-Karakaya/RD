@@ -6,6 +6,10 @@ E-posta   : SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, MAIL_FROM, MAIL_TO
 Slack     : SLACK_WEBHOOK_URL   (Mattermost / Rocket.Chat uyumlu)
 Teams     : TEAMS_WEBHOOK_URL   (Teams "Workflows" gelen webhook'u)
 Discord   : DISCORD_WEBHOOK_URL
+WhatsApp  : (a) CallMeBot — WHATSAPP_CALLMEBOT_PHONE, WHATSAPP_CALLMEBOT_APIKEY (kişisel, ücretsiz)
+            (b) Meta Cloud API — WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_TO,
+                WHATSAPP_TEMPLATE (onaylı şablon; yoksa yalnız 24 saatlik pencerede düz metin)
+BiP       : BIP_USERNAME, BIP_PASSWORD, BIP_TO (Turkcell BiP kurumsal servis hesabı gerekir)
 
 Her kanal için <KANAL>_MIN_LEVEL (P1/P2/P3) tanımlanırsa daha düşük seviyeler o kanala gitmez;
 ör. TELEGRAM_MIN_LEVEL=P2 → günlük özet Telegram'a değil yalnız e-postaya gider.
@@ -13,13 +17,16 @@ Her kanal için <KANAL>_MIN_LEVEL (P1/P2/P3) tanımlanırsa daha düşük seviye
 
 from __future__ import annotations
 
+import base64
 import logging
+import re
 import smtplib
 import ssl
+import uuid
 from email.message import EmailMessage
 
 from .config import env
-from .formatting import Message, to_markdown, to_telegram_html, to_text
+from .formatting import Message, to_markdown, to_one_line, to_telegram_html, to_text, to_whatsapp
 from .http import Http, HttpError
 
 log = logging.getLogger(__name__)
@@ -159,6 +166,91 @@ class Teams(Notifier):
             {"contentType": "application/vnd.microsoft.card.adaptive", "content": card}]})
 
 
+class WhatsAppCallMeBot(Notifier):
+    """CallMeBot: kişisel kullanım için ücretsiz, gayriresmî ağ geçidi; yalnızca kendi numaranıza yollar.
+
+    Etkinleştirme: CallMeBot'un numarasını rehbere ekleyip WhatsApp'tan
+    "I allow callmebot to send me messages" yazın; dönen apikey'i saklayın.
+    Birden fazla kişi: telefon ve apikey listeleri virgülle, aynı sırada.
+    """
+    name = "whatsapp"
+
+    def __init__(self, http, phones, apikeys):
+        super().__init__(http)
+        self.url = env("WHATSAPP_CALLMEBOT_URL", "https://api.callmebot.com/whatsapp.php")
+        self.targets = list(zip(phones, apikeys))
+
+    def send(self, m, digest=False):
+        text = to_whatsapp(m, limit=1500)
+        for phone, key in self.targets:
+            r = self.http.get(self.url, params={"phone": phone, "text": text, "apikey": key})
+            body = r.text().lower()
+            # Hata durumunda da 200 dönebiliyor; gövdeye bak.
+            if "queued" not in body and ("error" in body or "invalid" in body):
+                raise HttpError(self.url, r.status, f"CallMeBot reddetti ({phone}): {_plain(r.text())[:160]}")
+
+
+class WhatsAppCloud(Notifier):
+    """Meta WhatsApp Cloud API (resmî). İşletme hesabı + telefon numarası kimliği + kalıcı erişim belirteci.
+
+    Kullanıcı son 24 saatte numaranıza yazmadıysa WhatsApp yalnızca onaylı şablon mesajı kabul eder;
+    bu yüzden WHATSAPP_TEMPLATE tanımlıysa tüm bildirim tek bir gövde parametresi olarak şablonla gider.
+    """
+    name = "whatsapp"
+
+    def __init__(self, http, token, phone_number_id, recipients):
+        super().__init__(http)
+        base = env("WHATSAPP_API_BASE", "https://graph.facebook.com").rstrip("/")
+        self.url = f"{base}/{env('WHATSAPP_API_VERSION', 'v26.0')}/{phone_number_id}/messages"
+        self.token, self.recipients = token, recipients
+        self.template = env("WHATSAPP_TEMPLATE")
+        self.lang = env("WHATSAPP_TEMPLATE_LANG", "tr")
+
+    def send(self, m, digest=False):
+        for to in self.recipients:
+            payload = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to}
+            if self.template:
+                payload.update(type="template", template={
+                    "name": self.template, "language": {"code": self.lang},
+                    "components": [{"type": "body",
+                                    "parameters": [{"type": "text", "text": to_one_line(m)}]}],
+                })
+            else:
+                payload.update(type="text", text={"preview_url": False, "body": to_whatsapp(m, limit=4000)})
+            self.http.post_json(self.url, payload, headers={"Authorization": f"Bearer {self.token}"})
+
+
+class BiP(Notifier):
+    """Turkcell BiP Discover/TES API (sendmsgserv). Turkcell'den alınan servis hesabıyla çalışır;
+    alıcının BiP'te servisi takip etmesi gerekir.
+    """
+    name = "bip"
+
+    def __init__(self, http, username, password, recipients):
+        super().__init__(http)
+        self.url = env("BIP_API_URL", "https://tims.turkcell.com.tr/tes/rest/spi/sendmsgserv")
+        token = base64.b64encode(f"{username}:{password}".encode()).decode()
+        self.auth = {"Authorization": f"Basic {token}"}
+        self.recipients = recipients
+
+    def send(self, m, digest=False):
+        text = to_text(m, limit=2000)
+        for to in self.recipients:
+            r = self.http.post_json(self.url, {
+                "txnid": uuid.uuid4().hex,
+                "receiver": {"type": 2, "address": to},
+                "composition": {"list": [{"type": 0, "message": text}]},
+            }, headers=self.auth)
+            try:
+                data = r.json()
+            except ValueError:
+                data = {}
+            code = data.get("resultcode") if isinstance(data, dict) else None
+            if str(code) != "0":
+                desc = data.get("description", "") if isinstance(data, dict) else ""
+                raise HttpError(self.url, r.status, f"BiP resultcode={code} {desc}".strip())
+
+
 class Console(Notifier):
     name = "console"
 
@@ -183,6 +275,18 @@ def build_notifiers(http: Http, console: bool = False) -> list[Notifier]:
         out.append(Teams(http, env("TEAMS_WEBHOOK_URL")))
     if env("DISCORD_WEBHOOK_URL"):
         out.append(Discord(http, env("DISCORD_WEBHOOK_URL")))
+    if env("WHATSAPP_CALLMEBOT_PHONE") and env("WHATSAPP_CALLMEBOT_APIKEY"):
+        phones = [_phone(p) for p in _list("WHATSAPP_CALLMEBOT_PHONE")]
+        keys = _list("WHATSAPP_CALLMEBOT_APIKEY")
+        if len(phones) != len(keys):
+            log.error("WHATSAPP_CALLMEBOT_PHONE ve _APIKEY aynı sayıda değer içermeli (%s/%s)",
+                      len(phones), len(keys))
+        out.append(WhatsAppCallMeBot(http, ["+" + p for p in phones], keys))
+    if env("WHATSAPP_TOKEN") and env("WHATSAPP_PHONE_NUMBER_ID") and env("WHATSAPP_TO"):
+        out.append(WhatsAppCloud(http, env("WHATSAPP_TOKEN"), env("WHATSAPP_PHONE_NUMBER_ID"),
+                                 [_phone(p) for p in _list("WHATSAPP_TO")]))
+    if env("BIP_USERNAME") and env("BIP_PASSWORD") and env("BIP_TO"):
+        out.append(BiP(http, env("BIP_USERNAME"), env("BIP_PASSWORD"), [_phone(p) for p in _list("BIP_TO")]))
     if console or not out:
         out.append(Console(http))
     return out
@@ -204,13 +308,30 @@ def dispatch(notifiers: list[Notifier], m: Message, digest: bool = False) -> boo
 
 
 _SECRET_VARS = ("TELEGRAM_BOT_TOKEN", "NTFY_TOKEN", "SMTP_PASSWORD", "SLACK_WEBHOOK_URL",
-                "TEAMS_WEBHOOK_URL", "DISCORD_WEBHOOK_URL")
+                "TEAMS_WEBHOOK_URL", "DISCORD_WEBHOOK_URL", "WHATSAPP_TOKEN",
+                "WHATSAPP_CALLMEBOT_APIKEY", "BIP_PASSWORD")
 
 
 def _redact(s: str) -> str:
     """Hata mesajlarındaki token/webhook adreslerini gizler (Actions günlükleri herkese açık olabilir)."""
     for name in _SECRET_VARS:
         val = env(name)
-        if len(val) >= 6:
-            s = s.replace(val, "***")
+        for part in [val, *val.split(",")]:
+            part = part.strip()
+            if len(part) >= 6:
+                s = s.replace(part, "***")
     return s
+
+
+def _list(name: str) -> list[str]:
+    return [v.strip() for v in env(name).split(",") if v.strip()]
+
+
+def _phone(p: str) -> str:
+    """'+90 555 123 45 67' / '0090…' → '905551234567' (ülke koduyla, yalnız rakam)."""
+    digits = "".join(ch for ch in p if ch.isdigit())
+    return digits[2:] if digits.startswith("00") else digits
+
+
+def _plain(s: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", s)).strip()
